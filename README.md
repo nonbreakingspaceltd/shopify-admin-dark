@@ -48,12 +48,24 @@ and applies without a reload; a page open before you toggle may need a refresh.
 | `src/dark.css`     | The token remap. All styling lives here.                    |
 | `src/content.js`   | Toggles the `data-polaris-dusk` attribute from the pref.    |
 | `src/popup.*`      | Toolbar popup with the on/off switch.                       |
+| `icons/`           | Toolbar/store icons + their SVG sources.                     |
 
-## Adding an icon
+## Icon
 
-The manifest ships without a custom icon (Chrome uses a default). To add one,
-drop `icon16/48/128.png` into an `icons/` folder and add `icons` +
-`action.default_icon` blocks to `manifest.json`.
+The shopping-bag-with-crescent-moon glyph is rendered in the theme's off-white
+on a rounded dark tile (`#1b1c1d`) so it stays legible on both light and dark
+browser toolbars. Sources live in `icons/`:
+
+- `icons/glyph.svg` — the raw glyph as supplied.
+- `icons/icon.svg` — the composited tile (glyph on the dark rounded square).
+- `icons/icon{16,48,128}.png` — rasterized from `icon.svg`.
+
+To regenerate the PNGs after editing `icon.svg`:
+
+```sh
+cd icons
+for s in 16 48 128; do magick -background none icon.svg -resize ${s}x${s} icon${s}.png; done
+```
 
 ## Caveats
 
