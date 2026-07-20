@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Polaris Dusk — Shopify Admin Dark Mode",
+  "version": "0.1.0",
+  "description": "A light-touch dark theme for the Shopify admin. Remaps Polaris design tokens instead of inverting the page, so contrast and images stay intact.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://admin.shopify.com/*",
+    "https://*.myshopify.com/*"
+  ],
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "Polaris Dusk"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://admin.shopify.com/*",
+        "https://*.myshopify.com/admin*"
+      ],
+      "css": ["src/dark.css"],
+      "js": ["src/content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
