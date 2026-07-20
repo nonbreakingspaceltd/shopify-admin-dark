@@ -1,0 +1,83 @@
+/*
+ * Polaris Dusk — dark token remap for the Shopify admin.
+ *
+ * Philosophy: light touch. We do NOT invert the page or override component
+ * CSS. We only remap Polaris' *neutral* semantic design tokens (surfaces,
+ * text, borders, icons) to a dark scale. Because Polaris consumes these
+ * tokens as matched bg/text pairs, remapping the whole neutral family keeps
+ * the intended contrast relationships intact.
+ *
+ * Brand + status token families (interactive green, critical, success,
+ * warning, magic) are deliberately left untouched so their designed contrast
+ * and meaning survive. See README for the trade-off on primary buttons.
+ *
+ * Everything is gated behind html[data-polaris-dusk="on"], which content.js
+ * toggles. Nothing applies until the attribute is present.
+ */
+
+html[data-polaris-dusk="on"] {
+  color-scheme: dark;
+
+  /* ---- App canvas / page background ---- */
+  --p-color-bg: #1b1c1d;
+  --p-color-bg-app: #1b1c1d;
+  --p-color-bg-surface-secondary-experimental: #17181a;
+
+  /* ---- Surfaces (cards, sheets, popovers) ---- */
+  --p-color-bg-surface: #212223;
+  --p-color-bg-surface-hover: #2a2b2d;
+  --p-color-bg-surface-active: #313234;
+  --p-color-bg-surface-selected: #26282b;
+  --p-color-bg-surface-secondary: #1f2021;
+  --p-color-bg-surface-secondary-hover: #272829;
+  --p-color-bg-surface-secondary-active: #303133;
+  --p-color-bg-surface-tertiary: #2a2b2d;
+  --p-color-bg-surface-disabled: #202122;
+
+  /* ---- Fills (inputs, controls, secondary buttons) ---- */
+  --p-color-bg-fill: #212223;
+  --p-color-bg-fill-hover: #2a2b2d;
+  --p-color-bg-fill-active: #313234;
+  --p-color-bg-fill-secondary: #26282a;
+  --p-color-bg-fill-secondary-hover: #2f3032;
+  --p-color-bg-fill-tertiary: #2f3032;
+  --p-color-bg-fill-disabled: #232425;
+  --p-color-bg-fill-transparent-hover: rgba(255, 255, 255, 0.06);
+  --p-color-bg-fill-transparent-active: rgba(255, 255, 255, 0.1);
+  --p-color-bg-fill-transparent-selected: rgba(255, 255, 255, 0.09);
+
+  /* ---- Input control backgrounds (older token names) ---- */
+  --p-color-bg-input: #1a1b1c;
+
+  /* ---- Text ---- */
+  --p-color-text: #e8e8e9;
+  --p-color-text-secondary: #aeaeb0;
+  --p-color-text-disabled: #6d6e70;
+
+  /* ---- Icons ---- */
+  --p-color-icon: #d0d0d2;
+  --p-color-icon-secondary: #9a9b9d;
+  --p-color-icon-disabled: #626365;
+
+  /* ---- Borders / dividers ---- */
+  --p-color-border: #3a3b3d;
+  --p-color-border-hover: #48494b;
+  --p-color-border-secondary: #303133;
+  --p-color-border-tertiary: #2a2b2d;
+  --p-color-border-disabled: #2c2d2f;
+
+  /* ---- Elevation / overlays ---- */
+  --p-color-bg-backdrop: rgba(0, 0, 0, 0.72);
+  --p-shadow-100: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --p-shadow-200: 0 2px 4px rgba(0, 0, 0, 0.45);
+  --p-shadow-300: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+/*
+ * Kill the white flash before Polaris' own styles finish loading. The <html>
+ * element gets the dark canvas immediately at document_start.
+ */
+html[data-polaris-dusk="on"],
+html[data-polaris-dusk="on"] body {
+  background-color: #1b1c1d;
+}
