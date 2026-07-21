@@ -160,8 +160,13 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-i
     if (fixedRoots.has(root)) return;
     if (root.host?.localName !== "s-metrics-bar") return;
     fixedRoots.add(root);
+    const on = `:host-context([${ROOT_ATTR}="on"])`;
     const style = document.createElement("style");
-    style.textContent = `:host-context([${ROOT_ATTR}="on"]) .card{background-color:var(--p-color-bg,#1a1a1a)!important;}`;
+    style.textContent =
+      // The band is a raised surface, not the base canvas.
+      `${on} .card{background-color:var(--p-color-bg-surface,#1a1a1a)!important;}` +
+      // Right-edge scroll fade — hardcoded white; blend it into the surface.
+      `${on} .overflow-gradient{background:linear-gradient(90deg,transparent,var(--p-color-bg-surface,#1a1a1a))!important;}`;
     root.appendChild(style);
   }
 
