@@ -1,11 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: #1b1c1d;
-  --surface: #212223;
-  --text: #e8e8e9;
-  --text-secondary: #aeaeb0;
-  --accent: #2c6ecb;
-  --border: #3a3b3d;
+  /* Palette sampled from Shopify's Partner Marketing & Brand Guidelines 2025. */
+  --bg: #162120; /* forest ground */
+  --surface: #28332f; /* elevated forest */
+  --text: #fbfbfb; /* off-white */
+  --text-secondary: #a8b4a4; /* muted sage */
+  --accent: #7da855; /* kale green */
+  --accent-focus: #a9cd76; /* bright lime */
+  --border: #2a3433;
 }
 
 * {
@@ -73,7 +75,7 @@ body {
 .slider {
   position: absolute;
   inset: 0;
-  background: #3a3b3d;
+  background: var(--border);
   border-radius: 999px;
   transition: background 0.15s ease;
 }
@@ -85,7 +87,7 @@ body {
   left: 3px;
   width: 18px;
   height: 18px;
-  background: #e8e8e9;
+  background: var(--text);
   border-radius: 50%;
   transition: transform 0.15s ease;
 }
@@ -99,7 +101,7 @@ body {
 }
 
 .switch input:focus-visible + .slider {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-focus);
   outline-offset: 2px;
 }
 
