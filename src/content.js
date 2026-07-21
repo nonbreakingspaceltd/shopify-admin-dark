@@ -134,11 +134,27 @@ if (isTopAdmin || embeddedInAdmin()) {
     }, 300);
   }
 
+  // A few admin surfaces are hardcoded light in Shopify's own CSS (literal
+  // #fbfbfb/#ffffff, not colorscheme tokens), so flipping providers can't
+  // touch them — the text goes dark-scheme pale and vanishes on white. These
+  // rules remap just those surfaces to Shopify's own `--p-color-bg`. That
+  // token resolves dark ONLY inside a dark-themed region and light (a no-op)
+  // everywhere else, so the rules self-limit to where Dusk is actually active.
+  // Targeted by stable hooks (data-testid / readable module-name substrings),
+  // not the hash-suffixed class names, which change on Shopify rebuilds.
+  const BASE_CSS = `
+html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:var(--p-color-bg,#1a1a1a)!important;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainContentOverlay_"]{background-color:transparent!important;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-image:none!important;}
+html[${ROOT_ATTR}="on"] .card{background-color:var(--p-color-bg,#1a1a1a)!important;}
+`;
+
   function injectBase() {
     if (baseInjected) return;
     baseInjected = true;
     const style = document.createElement("style");
-    style.textContent = `html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}`;
+    style.textContent = BASE_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
