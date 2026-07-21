@@ -145,11 +145,15 @@ if (isTopAdmin || embeddedInAdmin()) {
   // not the hash-suffixed class names, which change on Shopify rebuilds.
   const BASE_CSS = `
 html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}
-html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:var(--p-color-bg,#1a1a1a)!important;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:#101010!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainContentOverlay_"]{background-color:transparent!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-image:none!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] canvas{filter:invert(1)!important;}
+/* Card illustrations use mix-blend-mode:multiply, which crushes to black on a
+   dark surface — render them normally so the real asset shows. */
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Media_"]{mix-blend-mode:normal!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainPill_"]{background:var(--p-color-bg-fill,#2a2a2a)!important;box-shadow:none!important;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_NumberPill_"]{background:transparent!important;box-shadow:none!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_CardWrapper_"]{--card-shadow:0 .5625rem .625rem -.5rem #00000021,0 .125rem .0625rem -.0625rem #0000000d,0 0 0 .0625rem #00000012!important;}
 `;
 
