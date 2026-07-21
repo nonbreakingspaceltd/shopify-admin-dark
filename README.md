@@ -28,24 +28,39 @@ palette take over.
 - A `MutationObserver` tracks providers the SPA mounts on navigation, and
   re-applies dark if a re-render flips one back to light.
 - Turning Dusk off restores each provider's original scheme.
+- `content.js` injects a small dark-base style so gutters don't flash white
+  while the web components mount.
 
-The only CSS we ship (`src/dark.css`) paints a dark base on the bare document
-so the gutters don't flash white while the web components mount.
+## Embedded app surfaces (and why the permissions are broad)
 
-## Known limitation
+Apps' App Home pages (e.g. a shipping app's settings) render in **cross-origin
+iframes** on the app's own origin — Shopify's recommended "iframe model"
+([app-surfaces docs](https://shopify.dev/docs/apps/build/app-surfaces)). To
+theme those iframes too, the content script has to be able to run inside them,
+and their origins are arbitrary and per-app — so it's declared on **all https
+frames** (`"matches": ["https://*/*"]`, `all_frames: true`).
 
-**Embedded app panels stay light.** Apps (e.g. a shipping app's settings page)
-render inside a **cross-origin iframe** with their own theme providers that a
-top-frame content script can't reach. Theming those would mean matching each
-app's origin and injecting into its frame — out of scope for now.
+That is a broad permission, so the script is deliberately conservative:
+
+- **It only runs its logic** in the admin top frame, or in a frame whose
+  ancestor origin is `https://admin.shopify.com` (checked via
+  `location.ancestorOrigins`). On any other site it returns immediately.
+- **It only ever acts** where `s-internal-theme-provider` elements exist, so
+  even if it runs somewhere unexpected, it changes nothing.
+- It requests no `host_permissions` and makes no network requests; the only
+  API it uses is `chrome.storage`.
+
+An app panel only goes dark if that app is built with Polaris web components
+(the theme-provider mechanism). Apps with a custom/non-Polaris UI stay light —
+there's no provider to flip.
 
 ## Install (unpacked)
 
 1. Open `chrome://extensions`.
 2. Enable **Developer mode** (top right).
 3. Click **Load unpacked** and select this folder.
-4. **Site access:** open the extension's **Details** and make sure it's set to
-   run on `admin.shopify.com` (not "on click"), or the content script won't
+4. **Site access:** open the extension's **Details** and make sure site access
+   is set to run automatically (not "on click"), or the content script won't
    inject.
 5. Open any Shopify admin page. Use the toolbar icon to toggle on/off.
 
@@ -54,13 +69,12 @@ live to open admin tabs. Reload the extension after pulling changes.
 
 ## Files
 
-| File             | Role                                                                     |
-| ---------------- | ------------------------------------------------------------------------ |
-| `manifest.json`  | MV3 manifest, content-script matches, `storage` permission.              |
-| `src/content.js` | Flips `colorscheme="dark"` on theme providers + observes for new ones.   |
-| `src/dark.css`   | Dark base color only, to suppress the load flash. No theming lives here. |
-| `src/popup.*`    | Toolbar popup with the on/off switch.                                    |
-| `icons/`         | Toolbar/store icons + their SVG sources.                                 |
+| File             | Role                                                                          |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `manifest.json`  | MV3 manifest, content-script declaration, `storage` permission.               |
+| `src/content.js` | Frame gate + flips `colorscheme="dark"` on theme providers + observes/injects. |
+| `src/popup.*`    | Toolbar popup with the on/off switch (themed in Shopify's brand palette).      |
+| `icons/`         | Toolbar/store icons + their SVG sources.                                       |
 
 ## Icon
 

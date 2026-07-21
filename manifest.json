@@ -2,12 +2,8 @@
   "manifest_version": 3,
   "name": "Polaris Dusk — Shopify Admin Dark Mode",
   "version": "0.1.0",
-  "description": "A light-touch dark theme for the Shopify admin. Flips Shopify's own built-in dark colorscheme on the admin's Polaris theme providers, so contrast and accessibility are exactly as Shopify designed them.",
+  "description": "A light-touch dark theme for the Shopify admin, including embedded app surfaces. Flips Shopify's own built-in dark colorscheme on the admin's Polaris theme providers, so contrast and accessibility are exactly as Shopify designed them.",
   "permissions": ["storage"],
-  "host_permissions": [
-    "https://admin.shopify.com/*",
-    "https://*.myshopify.com/*"
-  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -24,11 +20,8 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://admin.shopify.com/*",
-        "https://*.myshopify.com/admin*"
-      ],
-      "css": ["src/dark.css"],
+      "matches": ["https://*/*"],
+      "all_frames": true,
       "js": ["src/content.js"],
       "run_at": "document_start"
     }
