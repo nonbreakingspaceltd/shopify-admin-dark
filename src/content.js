@@ -9,18 +9,25 @@
  * and inherit Shopify's own dark palette. We invent no colors; contrast and
  * accessibility are exactly what Shopify designed.
  *
- * Providers can live anywhere — in the light DOM OR nested inside other
- * components' shadow roots. A MutationObserver on `document` cannot see into
- * shadow roots, so we attach one observer per root (document + every shadow
- * root) and recurse into new shadow roots as they mount. Each observer also
- * re-forces any provider a re-render flips back to light.
+ * Providers live anywhere — light DOM or nested inside other components'
+ * shadow roots. A single observer on `document` can't see into shadow roots,
+ * so we attach one observer per root (document + every shadow root) and
+ * recurse into new roots as they mount.
+ *
+ * The admin also STREAMS its component definitions: an `s-*` host is often
+ * inserted before its definition loads, then upgraded later, calling
+ * attachShadow() and rendering a provider inside. attachShadow() emits no
+ * mutation record, so a purely reactive observer never sees those providers.
+ * To catch them we run a debounced full re-sweep on DOM activity plus a few
+ * timed sweeps over the load window (processRoot is idempotent).
  *
  * SCOPE: embedded apps (App Home) render in cross-origin iframes on the app's
  * own origin (shopify.dev/docs/apps/build/app-surfaces, the "iframe model").
- * To theme those too, the script is declared on all https frames, but only
- * runs its logic in the admin top frame or a frame embedded inside the admin
- * (checked via location.ancestorOrigins) — and only ever acts where
- * s-internal-theme-provider elements exist, so it's a no-op everywhere else.
+ * The script is declared on all https frames but only runs in the admin top
+ * frame or a frame embedded inside the admin (location.ancestorOrigins). In
+ * the top frame — always a Polaris surface — it themes immediately. In an
+ * embedded frame it stays fully inert (no paint, no observer) until a provider
+ * actually appears, so provider-less third-party widgets are never touched.
  */
 
 const PROVIDER = "s-internal-theme-provider";
@@ -29,11 +36,12 @@ const ROOT_ATTR = "data-polaris-dusk";
 const KEY = "enabled";
 const ADMIN_ORIGIN = "https://admin.shopify.com";
 
-// Should this frame be themed? The admin top frame, or a frame embedded inside it.
-function inShopifyAdmin() {
-  const host = location.hostname;
-  if (host === "admin.shopify.com") return true;
-  if (host.endsWith(".myshopify.com") && location.pathname.startsWith("/admin")) return true;
+const host = location.hostname;
+const isTopAdmin =
+  host === "admin.shopify.com" ||
+  (host.endsWith(".myshopify.com") && location.pathname.startsWith("/admin"));
+
+function embeddedInAdmin() {
   try {
     const ancestors = location.ancestorOrigins;
     if (ancestors) for (const origin of ancestors) if (origin === ADMIN_ORIGIN) return true;
@@ -43,8 +51,12 @@ function inShopifyAdmin() {
   return false;
 }
 
-if (inShopifyAdmin()) {
+if (isTopAdmin || embeddedInAdmin()) {
   let enabled = true;
+  let activated = false;
+  let baseInjected = false;
+  let sweepTimer = null;
+  let detector = null;
 
   // Original colorscheme per provider, so turning Dusk off restores exactly
   // what Shopify set (most "light", a few intentionally "dark").
@@ -69,9 +81,7 @@ if (inShopifyAdmin()) {
 
   const applyProvider = (el) => (enabled ? force(el) : restore(el));
 
-  // Attach a MutationObserver to a Document or ShadowRoot exactly once. The
-  // observer stays alive as long as the root does (removed roots are GC'd
-  // along with their observer).
+  // Attach a MutationObserver to a Document or ShadowRoot exactly once.
   function observeRoot(root) {
     if (observedRoots.has(root)) return;
     observedRoots.add(root);
@@ -84,15 +94,14 @@ if (inShopifyAdmin()) {
   }
 
   // Observe a root, theme every provider in it, and recurse into every shadow
-  // root beneath it. Idempotent — safe to call repeatedly (on toggle, etc.).
+  // root beneath it. Idempotent — safe to call on every sweep.
   function processRoot(root) {
     observeRoot(root);
     for (const el of root.querySelectorAll(PROVIDER)) applyProvider(el);
     for (const el of root.querySelectorAll("*")) if (el.shadowRoot) processRoot(el.shadowRoot);
   }
 
-  // Handle a freshly added element subtree: theme its providers and pick up
-  // any shadow roots it brought with it.
+  // Theme a freshly added element subtree and pick up shadow roots it brought.
   function processAddedSubtree(el) {
     if (isProvider(el)) applyProvider(el);
     if (!el.querySelectorAll) return;
@@ -110,6 +119,27 @@ if (inShopifyAdmin()) {
         for (const node of m.addedNodes) if (node.nodeType === 1) processAddedSubtree(node);
       }
     }
+    // Catch providers inside shadow roots attached to already-present hosts
+    // (streamed/lazy upgrades), which emit no mutation record of their own.
+    scheduleSweep();
+  }
+
+  // Debounced full re-sweep — re-discovers shadow roots (and their providers)
+  // attached after their host was first seen.
+  function scheduleSweep() {
+    if (sweepTimer !== null || !enabled || !activated) return;
+    sweepTimer = setTimeout(() => {
+      sweepTimer = null;
+      if (enabled && activated) processRoot(document);
+    }, 300);
+  }
+
+  function injectBase() {
+    if (baseInjected) return;
+    baseInjected = true;
+    const style = document.createElement("style");
+    style.textContent = `html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}`;
+    (document.head || document.documentElement).appendChild(style);
   }
 
   function applyAll() {
@@ -117,28 +147,62 @@ if (inShopifyAdmin()) {
     processRoot(document);
   }
 
-  // Paint a dark base while the web components mount so gutters don't flash
-  // white. Injected (not a manifest stylesheet) so it never lands on the
-  // unrelated sites this script is declared on.
-  function injectBase() {
-    const style = document.createElement("style");
-    style.textContent = `html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}`;
-    (document.head || document.documentElement).appendChild(style);
+  // Does this frame contain a Polaris theme provider anywhere (light DOM or any
+  // open shadow root)?
+  function hasProvider(root) {
+    if (root.querySelector(PROVIDER)) return true;
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot && hasProvider(el.shadowRoot)) return true;
+    return false;
   }
 
-  // Optimistic dark at document_start, then reconcile with the stored pref.
-  document.documentElement.setAttribute(ROOT_ATTR, "on");
-  injectBase();
+  function activate() {
+    if (activated) return;
+    activated = true;
+    injectBase();
+    applyAll();
+    // Silent attachShadow on lazy-upgraded hosts emits no mutation, so sweep a
+    // few times across the load window in addition to the mutation-driven sweep.
+    for (const t of [400, 1000, 2000, 4000]) {
+      setTimeout(() => { if (enabled && activated) processRoot(document); }, t);
+    }
+  }
+
+  // Embedded frames: stay inert until a provider appears, so provider-less
+  // third-party iframes embedded in the admin are never painted or observed.
+  function activateWhenPolaris() {
+    if (activated) return;
+    if (hasProvider(document)) {
+      activate();
+      if (detector) detector.disconnect();
+      return;
+    }
+    if (!detector) {
+      detector = new MutationObserver(activateWhenPolaris);
+      detector.observe(document, { subtree: true, childList: true });
+      // Timed checks catch providers rendered via silent attachShadow.
+      for (const t of [300, 800, 1500, 3000, 6000]) setTimeout(activateWhenPolaris, t);
+    }
+  }
+
+  // The admin top frame is always a Polaris surface: paint dark immediately at
+  // document_start to avoid a white flash (Dusk is on by default). NOTE: a user
+  // who turned Dusk OFF sees a brief dark flash until the stored pref loads —
+  // cosmetic and self-correcting (content scripts have no synchronous pref read).
+  if (isTopAdmin) {
+    document.documentElement.setAttribute(ROOT_ATTR, "on");
+    injectBase();
+  }
 
   chrome.storage.sync.get({ [KEY]: true }, (state) => {
     enabled = state[KEY];
-    applyAll();
+    if (isTopAdmin) activate();
+    else activateWhenPolaris();
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "sync" && changes[KEY]) {
       enabled = changes[KEY].newValue;
-      applyAll();
+      if (activated) applyAll();
     }
   });
 }
