@@ -145,6 +145,9 @@ if (isTopAdmin || embeddedInAdmin()) {
   // not the hash-suffixed class names, which change on Shopify rebuilds.
   const BASE_CSS = `
 html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}
+/* Main content region on every page — a touch lighter than the near-black
+   --p-color-bg canvas/chrome, for definition. */
+html[${ROOT_ATTR}="on"] #AppFrameMain{background-color:#101010!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:#101010!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainContentOverlay_"]{background-color:transparent!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-image:none!important;}
@@ -172,12 +175,19 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
     const on = `:host-context([${ROOT_ATTR}="on"])`;
     const style = document.createElement("style");
     style.textContent =
-      // The band is a raised surface, not the base canvas.
-      `${on} .card{background-color:var(--p-color-bg-surface,#1a1a1a)!important;}` +
-      // Right-edge scroll fade — hardcoded white; blend it into the surface.
-      `${on} .overflow-gradient{background:linear-gradient(90deg,transparent,var(--p-color-bg-surface,#1a1a1a))!important;}` +
-      // Header strip hardcodes a 10%-white tint; keep the 10% but use the bg token.
-      `${on} [class*="_Header_"]{background:color-mix(in srgb,var(--p-color-bg) 10%,transparent)!important;}`;
+      // EXPERIMENT (per design feedback): rather than surgically fixing each
+      // hardcoded-light surface in this band (card bg, overflow gradient,
+      // header tint, dividers, scroll-arrow hover), render it light-scheme and
+      // invert the whole thing — one filter collapses all of them. The band
+      // pulls its text colour from the ancestor dark provider, so we first set
+      // the text tokens back to light-scheme values; invert then flips the
+      // whole self-consistent-light card to dark. Trade-offs: colours invert
+      // too (blue sparklines -> orange), and the result is pure-inverted black
+      // rather than Shopify's --p-color-bg-surface token.
+      `${on} .card{` +
+      `--p-color-text:#202223;--p-color-text-secondary:#6d7175;` +
+      `--p-color-icon:#5c5f62;--p-color-icon-secondary:#8c9196;` +
+      `filter:invert(1);}`;
     root.appendChild(style);
   }
 
