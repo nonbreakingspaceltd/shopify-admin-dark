@@ -149,6 +149,7 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:var(--p-color
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainContentOverlay_"]{background-color:transparent!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-image:none!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] canvas{filter:invert(1)!important;}
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainPill_"]{background:var(--p-color-bg-fill,#2a2a2a)!important;box-shadow:none!important;}
 `;
 
   // Some hardcoded-light surfaces live INSIDE a shadow root (e.g. the index-page
