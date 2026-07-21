@@ -97,6 +97,7 @@ if (isTopAdmin || embeddedInAdmin()) {
   // root beneath it. Idempotent — safe to call on every sweep.
   function processRoot(root) {
     observeRoot(root);
+    if (root.host) fixShadowSurfaces(root);
     for (const el of root.querySelectorAll(PROVIDER)) applyProvider(el);
     for (const el of root.querySelectorAll("*")) if (el.shadowRoot) processRoot(el.shadowRoot);
   }
@@ -147,8 +148,22 @@ html[${ROOT_ATTR}="on"]{background-color:#1a1a1a;color-scheme:dark;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"]{background-color:var(--p-color-bg,#1a1a1a)!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainContentOverlay_"]{background-color:transparent!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Fade_"]{background-image:none!important;}
-html[${ROOT_ATTR}="on"] .card{background-color:var(--p-color-bg,#1a1a1a)!important;}
 `;
+
+  // Some hardcoded-light surfaces live INSIDE a shadow root (e.g. the index-page
+  // metrics band: <s-metrics-bar> → shadow → div.card { background:#fff }). A
+  // document-level stylesheet can't cross the shadow boundary, so the override
+  // has to be injected into that shadow root itself. Gated by :host-context so
+  // it still turns off with the toolbar toggle.
+  const fixedRoots = new WeakSet();
+  function fixShadowSurfaces(root) {
+    if (fixedRoots.has(root)) return;
+    if (root.host?.localName !== "s-metrics-bar") return;
+    fixedRoots.add(root);
+    const style = document.createElement("style");
+    style.textContent = `:host-context([${ROOT_ATTR}="on"]) .card{background-color:var(--p-color-bg,#1a1a1a)!important;}`;
+    root.appendChild(style);
+  }
 
   function injectBase() {
     if (baseInjected) return;
