@@ -155,6 +155,8 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Media_"]{mix-blend-m
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_MainPill_"]{background:var(--p-color-bg-fill,#2a2a2a)!important;box-shadow:none!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_NumberPill_"]{background:transparent!important;box-shadow:none!important;}
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_CardWrapper_"]{--card-shadow:0 .5625rem .625rem -.5rem #00000021,0 .125rem .0625rem -.0625rem #0000000d,0 0 0 .0625rem #00000012!important;}
+/* Header strip hardcodes a 10%-white tint; keep the 10% but use the bg token. */
+html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background:color-mix(in srgb,var(--p-color-bg) 10%,transparent)!important;}
 `;
 
   // Some hardcoded-light surfaces live INSIDE a shadow root (e.g. the index-page
@@ -173,7 +175,9 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_CardWrapper_"]{--car
       // The band is a raised surface, not the base canvas.
       `${on} .card{background-color:var(--p-color-bg-surface,#1a1a1a)!important;}` +
       // Right-edge scroll fade — hardcoded white; blend it into the surface.
-      `${on} .overflow-gradient{background:linear-gradient(90deg,transparent,var(--p-color-bg-surface,#1a1a1a))!important;}`;
+      `${on} .overflow-gradient{background:linear-gradient(90deg,transparent,var(--p-color-bg-surface,#1a1a1a))!important;}` +
+      // Header strip hardcodes a 10%-white tint; keep the 10% but use the bg token.
+      `${on} [class*="_Header_"]{background:color-mix(in srgb,var(--p-color-bg) 10%,transparent)!important;}`;
     root.appendChild(style);
   }
 
