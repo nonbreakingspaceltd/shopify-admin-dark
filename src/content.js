@@ -36,6 +36,19 @@ const ROOT_ATTR = "data-polaris-dusk";
 const KEY = "enabled";
 const ADMIN_ORIGIN = "https://admin.shopify.com";
 
+// App-iframe fallback. App Home renders in a cross-origin iframe, so if the app
+// isn't built on Polaris there's no provider to flip and no way to reach its
+// DOM. But the <iframe> element itself lives in the admin's DOM, so we can put
+// a filter on the element box from the parent side (styling the box is not a
+// cross-origin violation — we never touch the child document). invert flips the
+// light app dark; hue-rotate(180deg) undoes invert's hue spin so blues stay
+// blue instead of turning orange. Change to plain "invert(1)" for a literal
+// negative. Only non-Polaris apps get this — a Polaris app self-themes, which
+// is strictly better, and the child cancels the request if it does (see below).
+const MSG_SOURCE = "polaris-dusk";
+const INVERT_ATTR = "data-polaris-dusk-invert";
+const INVERT_FILTER = "invert(1) hue-rotate(180deg)";
+
 const host = location.hostname;
 const isTopAdmin =
   host === "admin.shopify.com" ||
@@ -57,6 +70,7 @@ if (isTopAdmin || embeddedInAdmin()) {
   let baseInjected = false;
   let sweepTimer = null;
   let detector = null;
+  let invertRequested = false;
 
   // Original colorscheme per provider, so turning Dusk off restores exactly
   // what Shopify set (most "light", a few intentionally "dark").
@@ -160,6 +174,15 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_NumberPill_"]{backgr
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_CardWrapper_"]{--card-shadow:0 .5625rem .625rem -.5rem #00000021,0 .125rem .0625rem -.0625rem #0000000d,0 0 0 .0625rem #00000012!important;}
 /* Header strip hardcodes a 10%-white tint; keep the 10% but use the bg token. */
 html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background:color-mix(in srgb,var(--p-color-bg) 10%,transparent)!important;}
+/* Analytics dashboard widgets (ShopifyQL metric + chart cards) carry no theme
+   provider to flip, so the whole grid stays a self-consistent LIGHT card on the
+   dark page. Each card's wrapper sits in light DOM, and a filter there cascades
+   through the nested shadow roots, so one invert flips the entire card to dark.
+   hue-rotate keeps sparklines/chart series roughly their real colour instead of
+   the negative (blue -> orange). One wrapper class covers every widget type
+   (KPI, line, list, donut, bar, funnel, cohort); matched by substring since the
+   hash suffix changes on Shopify rebuilds. */
+html[${ROOT_ATTR}="on"] [class*="_DashboardShopifyQLMetricCard_"]{filter:${INVERT_FILTER}!important;}
 `;
 
   // Some hardcoded-light surfaces live INSIDE a shadow root (e.g. the index-page
@@ -179,15 +202,35 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
       // hardcoded-light surface in this band (card bg, overflow gradient,
       // header tint, dividers, scroll-arrow hover), render it light-scheme and
       // invert the whole thing — one filter collapses all of them. The band
-      // pulls its text colour from the ancestor dark provider, so we first set
-      // the text tokens back to light-scheme values; invert then flips the
-      // whole self-consistent-light card to dark. Trade-offs: colours invert
+      // pulls its colours from the ancestor dark provider, so we first set the
+      // text AND surface tokens back to light-scheme values; invert then flips
+      // the whole self-consistent-light card to dark. Trade-offs: colours invert
       // too (blue sparklines -> orange), and the result is pure-inverted black
       // rather than Shopify's --p-color-bg-surface token.
+      //
+      // The cell hover/active backgrounds are surface tokens too. Left at the
+      // ancestor's DARK values they'd invert to near-white (the bright hover
+      // fills we're killing here). Note opacity can't help inside invert — a
+      // translucent-black token inverts to translucent-WHITE — so these are
+      // solid light-scheme hexes that invert to a subtle dark instead.
       `${on} .card{` +
       `--p-color-text:#202223;--p-color-text-secondary:#6d7175;` +
       `--p-color-icon:#5c5f62;--p-color-icon-secondary:#8c9196;` +
-      `filter:invert(1);}`;
+      `--p-color-bg-surface:#ffffff;` +
+      `--p-color-bg-surface-hover:#f1f1f1;--p-color-bg-surface-active:#e3e3e3;` +
+      `--p-color-bg-surface-secondary:#f7f7f7;` +
+      `--p-color-bg-surface-secondary-hover:#f1f1f1;--p-color-bg-surface-secondary-active:#e3e3e3;` +
+      `--p-color-bg-fill-transparent-hover:#f1f1f1;--p-color-bg-fill-transparent-active:#e3e3e3;` +
+      `filter:invert(1);}` +
+      // The SELECTED metric cell (the one plotted in the chart, e.g. Total
+      // sales) carries a distinct selected-surface token whose name varies by
+      // build — a token reset above missed it, so it stayed dark and inverted to
+      // white. Rather than keep guessing token names, neutralise the cell
+      // background straight on its state: aria-selected/pressed/current cover
+      // the tab-style cells, and :hover the pointer case. Light-scheme greys
+      // that invert to a subtle dark.
+      `${on} .card :is(button,a,[role="tab"],[role="button"]):hover{background-color:#ededed!important;}` +
+      `${on} .card [aria-selected="true"],${on} .card [aria-pressed="true"],${on} .card [aria-current="true"]{background-color:#e2e2e2!important;}`;
     root.appendChild(style);
   }
 
@@ -199,9 +242,54 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
     (document.head || document.documentElement).appendChild(style);
   }
 
+  // --- App-iframe fallback (parent side, top admin frame only) ---------------
+  // Walk every <iframe> in this frame, including ones nested in shadow roots.
+  function eachIframe(root, fn) {
+    for (const f of root.querySelectorAll("iframe")) fn(f);
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) eachIframe(el.shadowRoot, fn);
+  }
+
+  // The <iframe> element whose document is `win` — reference equality across the
+  // cross-origin boundary is allowed (no property access on the child).
+  function iframeFor(win) {
+    let found = null;
+    eachIframe(document, (f) => { if (!found && f.contentWindow === win) found = f; });
+    return found;
+  }
+
+  // Re-apply (or clear) the invert filter on every iframe a non-Polaris app has
+  // asked us to invert. The mark is a data-attr on the element, so it survives
+  // toggling and auto-drops when the SPA removes the iframe.
+  function applyInvert() {
+    eachIframe(document, (f) => {
+      if (f.hasAttribute(INVERT_ATTR)) f.style.filter = enabled ? INVERT_FILTER : "";
+    });
+  }
+
+  // App origins are arbitrary and per-app, so we can't allowlist e.origin.
+  // Instead we trust nothing about the sender: we act only if e.source matches
+  // an <iframe> we actually host (iframeFor returns null otherwise), we read
+  // nothing from the payload but a fixed action, and the only effect is a CSS
+  // filter on that same iframe — which any embedded page could already do to
+  // itself. So a spoofed message is inert.
+  function onMessage(e) {
+    const d = e.data;
+    if (!d || d.source !== MSG_SOURCE) return;
+    const f = iframeFor(e.source);
+    if (!f) return;
+    if (d.action === "invert") {
+      f.setAttribute(INVERT_ATTR, "");
+      f.style.filter = enabled ? INVERT_FILTER : "";
+    } else if (d.action === "restore") {
+      f.removeAttribute(INVERT_ATTR);
+      f.style.filter = "";
+    }
+  }
+
   function applyAll() {
     document.documentElement.setAttribute(ROOT_ATTR, enabled ? "on" : "off");
     processRoot(document);
+    if (isTopAdmin) applyInvert();
   }
 
   // Does this frame contain a Polaris theme provider anywhere (light DOM or any
@@ -215,6 +303,10 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
   function activate() {
     if (activated) return;
     activated = true;
+    // A provider appeared, so this frame self-themes. If we'd already asked the
+    // parent to invert us as a non-Polaris fallback, take it back — native
+    // theming is strictly better than an outside-in filter.
+    if (invertRequested) postToParent("restore");
     injectBase();
     applyAll();
     // Silent attachShadow on lazy-upgraded hosts emits no mutation, so sweep a
@@ -222,6 +314,21 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
     for (const t of [400, 1000, 2000, 4000]) {
       setTimeout(() => { if (enabled && activated) processRoot(document); }, t);
     }
+  }
+
+  // --- App-iframe fallback (child side, embedded frames only) ----------------
+  // Ask the parent admin frame to invert this iframe's element box. Used when a
+  // cross-origin app never mounts a Polaris provider, so there's nothing to
+  // theme from in here and the parent can't reach our DOM. postMessage carries
+  // no app data — just our marker and the action.
+  function postToParent(action) {
+    try { parent.postMessage({ source: MSG_SOURCE, action }, "*"); } catch { /* sandboxed */ }
+  }
+
+  function requestInvert() {
+    if (invertRequested || activated) return;
+    invertRequested = true;
+    postToParent("invert");
   }
 
   // Embedded frames: stay inert until a provider appears, so provider-less
@@ -238,6 +345,9 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
       detector.observe(document, { subtree: true, childList: true });
       // Timed checks catch providers rendered via silent attachShadow.
       for (const t of [300, 800, 1500, 3000, 6000]) setTimeout(activateWhenPolaris, t);
+      // If the whole load window passes with no provider, this is a non-Polaris
+      // app: nothing to theme in here, so ask the parent to invert our box.
+      setTimeout(requestInvert, 6500);
     }
   }
 
@@ -248,6 +358,8 @@ html[${ROOT_ATTR}="on"] [data-testid="home-next"] [class*="_Header_"]{background
   if (isTopAdmin) {
     document.documentElement.setAttribute(ROOT_ATTR, "on");
     injectBase();
+    // Listen for non-Polaris app iframes asking to be inverted from out here.
+    window.addEventListener("message", onMessage);
   }
 
   chrome.storage.sync.get({ [KEY]: true }, (state) => {
