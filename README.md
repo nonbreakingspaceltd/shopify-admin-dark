@@ -50,9 +50,22 @@ That is a broad permission, so the script is deliberately conservative:
 - It requests no `host_permissions` and makes no network requests; the only
   API it uses is `chrome.storage`.
 
-An app panel only goes dark if that app is built with Polaris web components
-(the theme-provider mechanism). Apps with a custom/non-Polaris UI stay light —
-there's no provider to flip.
+An app built with Polaris web components goes dark natively — the content
+script running inside its iframe flips the theme providers, exactly as in the
+top frame. For apps with a custom/non-Polaris UI there's no provider to flip
+and no way to reach the cross-origin document, so those fall back to inverting
+the **iframe element** from the admin side (`filter: invert(1) hue-rotate(180deg)`
+— the hue-rotate keeps blues blue instead of orange). Styling the iframe box is
+not a cross-origin violation; we never touch the child's document.
+
+The two are kept from fighting by a tiny `postMessage` handshake: an embedded
+frame that finds no provider across the whole load window asks its parent to
+invert it; if a provider mounts later it self-themes and cancels the request.
+The parent acts only on a message whose sender matches an iframe it actually
+hosts, and reads nothing from the payload but a fixed action — so a spoofed
+message from an embedded page can do no more than invert itself. The fallback
+is a genuine last resort: it flips photos and logos to negatives, which native
+theming never does.
 
 ## Install (unpacked)
 
