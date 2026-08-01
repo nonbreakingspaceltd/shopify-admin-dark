@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # The manifest version is the single source of truth for the package name.
       - name: Read version from manifest
@@ -50,7 +50,7 @@ jobs:
           ln -s "polaris-dusk-${{ steps.manifest.outputs.version }}.zip" extension.zip
 
       - name: Upload zip artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: polaris-dusk-${{ steps.manifest.outputs.version }}
           path: polaris-dusk-${{ steps.manifest.outputs.version }}.zip
@@ -61,7 +61,7 @@ jobs:
       # (no tag to release against).
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: polaris-dusk-${{ steps.manifest.outputs.version }}.zip
           generate_release_notes: true
