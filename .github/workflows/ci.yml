@@ -1,0 +1,41 @@
+name: CI
+
+# Cheap correctness gate so a syntactically broken script or malformed manifest
+# can never be tagged and shipped. Runs on every push to main and every PR.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntax-check scripts
+        run: for f in src/*.js; do echo "checking $f"; node --check "$f"; done
+
+      - name: Validate manifest JSON
+        run: jq empty manifest.json
+
+      # Web Store listing limits the syntax checks above can't see. Catches an
+      # over-long name/description here instead of at upload time.
+      - name: Validate Web Store field limits
+        run: |
+          node -e '
+            const m = require("./manifest.json");
+            const limits = [["name", 45], ["description", 132]];
+            let bad = false;
+            for (const [field, max] of limits) {
+              const n = [...(m[field] || "")].length; // code points, so “—” counts as 1
+              console.log(`${field}: ${n}/${max}`);
+              if (n > max) { console.error(`::error::${field} is ${n} chars, over the ${max}-char Web Store limit`); bad = true; }
+            }
+            process.exit(bad ? 1 : 0);
+          '
